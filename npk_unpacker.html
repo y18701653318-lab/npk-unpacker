@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NPK 解包工具</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#121a2e;--line:#25324b;--accent:#8b7cff;--muted:#94a3b8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#182449,#0b1020 55%);color:#e5eaf5;font:15px system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:auto;padding:28px 18px 60px}.top{display:flex;gap:14px;align-items:center;margin-bottom:24px}.logo{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#8b7cff,#3b82f6);display:grid;place-items:center;font-size:24px}
+h1{font-size:24px;margin:0}.sub{color:var(--muted);margin-top:5px}.panel{background:#121a2eea;border:1px solid var(--line);border-radius:18px;padding:20px;margin:14px 0;box-shadow:0 14px 35px #0003}
+.drop{border:2px dashed #455578;border-radius:16px;padding:38px 18px;text-align:center;transition:.15s}.drop.over{border-color:var(--accent);background:#8b7cff12}
+.drop h2{margin:8px 0;font-size:18px}.muted{color:var(--muted)}button{border:0;border-radius:12px;padding:12px 18px;background:linear-gradient(135deg,#8b7cff,#5477ff);color:white;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#27334d}
+input[type=file]{position:fixed;left:8px;top:8px;width:1px;height:1px;opacity:0;z-index:1;overflow:hidden}.status{margin-top:16px;white-space:pre-wrap;color:#cbd5e1}.progress{height:8px;background:#25324b;border-radius:99px;overflow:hidden;margin-top:12px;display:none}.bar{height:100%;width:0;background:linear-gradient(90deg,#8b7cff,#60a5fa);transition:width .2s}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}.stat{padding:12px 15px;border:1px solid var(--line);border-radius:12px;min-width:130px}.stat strong{display:block;font-size:20px}.stat span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{color:var(--muted);font-size:13px}.tablewrap{overflow:auto;max-height:400px}.note{font-size:13px;color:var(--muted);line-height:1.6}.err{color:#fca5a5}.ok{color:#86efac}
+@media(max-width:600px){main{padding:20px 12px}.panel{padding:15px}h1{font-size:20px}th,td{padding:8px}}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><div class="logo">📦</div><div><h1>NPK 解包工具</h1><div class="sub">iPhone / iPad 适配 · 浏览器本地解析 · 文件不主动上传</div></div></div>
+<div class="panel">
+<div id="drop" class="drop"><div style="font-size:40px">🗂️</div><h2>拖放 NPK 文件到这里，或使用下方按钮从 iOS「文件」App 选择</h2><p class="muted">或选择设备上的文件</p><button id="choose" type="button">从「文件」App 选择 NPK</button><input id="file" type="file" accept=".npk,application/octet-stream" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"></div>
+<div id="status" class="status">等待导入文件…</div><div id="progress" class="progress"><div id="bar" class="bar"></div></div>
+<div class="stats" id="stats" hidden><div class="stat"><strong id="count">0</strong><span>提取文件数</span></div><div class="stat"><strong id="size">—</strong><span>原始包大小</span></div><div class="stat"><strong id="format">—</strong><span>解析模式</span></div></div>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><button id="export" disabled>导出 ZIP</button><button id="clear" class="secondary">清除</button></div>
+</div>
+<div class="panel"><h2 style="font-size:18px;margin:0">提取内容</h2><div class="tablewrap"><table><thead><tr><th>#</th><th>文件名</th><th>大小</th></tr></thead><tbody id="list"><tr><td colspan="3" class="muted">尚无文件</td></tr></tbody></table></div></div>
+<div class="panel note"><b>格式说明</b><br>本工具尝试解析一种常见 NeoX NPK 索引布局（索引起始位置位于头部指定字段，索引项按固定结构排列）。不同游戏或版本的 NPK 可能使用不同结构、加密或压缩方式。请仅处理你有权访问和修改的文件。ZIP 导出依赖 JSZip CDN，首次使用需联网加载库。</div>
+</main>
+<script>
+const fileInput=document.getElementById('file'),drop=document.getElementById('drop'),statusEl=document.getElementById('status'),tbody=document.getElementById('list'),exportBtn=document.getElementById('export'),progress=document.getElementById('progress'),bar=document.getElementById('bar');
+let extracted=[];
+function fmt(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';if(n<1073741824)return (n/1048576).toFixed(2)+' MB';return (n/1073741824).toFixed(2)+' GB'}
+document.getElementById('choose').addEventListener('click',()=>{fileInput.removeAttribute('hidden');fileInput.click()});
+fileInput.onchange=()=>{const f=fileInput.files&&fileInput.files[0];if(f)parseFile(f);fileInput.value=''};
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)parseFile(f)});
+document.getElementById('clear').onclick=()=>{extracted=[];fileInput.value='';tbody.innerHTML='<tr><td colspan="3" class="muted">尚无文件</td></tr>';statusEl.textContent='等待导入文件…';exportBtn.disabled=true;document.getElementById('stats').hidden=true;progress.style.display='none'};
+async function parseFile(file){
+ extracted=[];exportBtn.disabled=true;document.getElementById('stats').hidden=true;progress.style.display='block';bar.style.width='15%';statusEl.textContent='正在读取文件…';
+ try{
+ const buf=await file.arrayBuffer();if(buf.byteLength<0x18)throw new Error('文件太小，不像是有效 NPK。');
+ const dv=new DataView(buf);const entryCount=dv.getUint32(4,true);const indexOffset=dv.getUint32(0x14,true);
+ // Common variant: entry records are 28 bytes; entry data offset/length are at +4 and +8.
+ const indexBytes=entryCount*28;
+ if(!Number.isSafeInteger(indexBytes)||entryCount>1000000||indexOffset+indexBytes>buf.byteLength)throw new Error('索引位置或数量异常，可能不是此工具支持的 NPK 格式。');
+ bar.style.width='45%';statusEl.textContent='正在解析索引…';
+ for(let i=0;i<entryCount;i++){
+ const base=indexOffset+i*28;const dataOff=dv.getUint32(base+4,true),dataLen=dv.getUint32(base+8,true);
+ if(dataOff>buf.byteLength||dataLen>buf.byteLength-dataOff)throw new Error('第 '+i+' 个索引项指向文件范围之外，解析已中止。');
+ extracted.push({name:'npkdump-'+i,data:new Uint8Array(buf,dataOff,dataLen),size:dataLen});
+ }
+ bar.style.width='100%';statusEl.textContent='解析完成。请检查列表后导出 ZIP。';statusEl.className='status ok';
+ document.getElementById('count').textContent=extracted.length;document.getElementById('size').textContent=fmt(file.size);document.getElementById('format').textContent='NeoX 常见布局';document.getElementById('stats').hidden=false;
+ tbody.innerHTML=extracted.map((x,i)=>`<tr><td>${i+1}</td><td>${x.name}</td><td>${fmt(x.size)}</td></tr>`).join('')||'<tr><td colspan="3">没有索引项</td></tr>';exportBtn.disabled=extracted.length===0;
+ }catch(err){statusEl.textContent='解析失败：'+err.message;statusEl.className='status err';tbody.innerHTML='<tr><td colspan="3" class="muted">未能解析文件</td></tr>';bar.style.width='0%'}
+}
+exportBtn.onclick=async()=>{
+ if(!extracted.length)return;statusEl.textContent='正在准备 ZIP…';
+ if(!window.JSZip){try{await new Promise((resolve,reject)=>{let s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';s.onload=resolve;s.onerror=reject;document.head.appendChild(s)});}catch(e){statusEl.textContent='无法加载 ZIP 组件，请检查网络连接。';return}}
+ const zip=new JSZip();extracted.forEach(x=>zip.file(x.name,x.data));progress.style.display='block';bar.style.width='35%';
+ try{const blob=await zip.generateAsync({type:'blob'},m=>bar.style.width=(35+m.percent*.65)+'%');const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='npk_extracted.zip';a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);statusEl.textContent='ZIP 已生成。如 iOS 未自动保存，请在新页面使用分享菜单存入「文件」。';statusEl.className='status ok';bar.style.width='100%'}catch(e){statusEl.textContent='ZIP 生成失败：'+e.message}
+};
+</script>
+</body></html>
